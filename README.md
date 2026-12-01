@@ -160,51 +160,92 @@ docker system prune          # remove stopped containers, unused networks, dangl
 docker system prune -a       # same, but also all unused images (use with care!)
 ```
 
+# CI 
+### LanceDB tip
+LanceDB-versionerna (`*.manifest`) får **inte** ligga i `.gitignore`, annars hittar containern inte tabellen. Committa knowledge base inklusive manifest-filerna.
 
-# CI/CD  
-### Setup 
-*Install ruff to your dev packages - go to the root of your repo and run*
+### Lint all files locally
+Pre-commit kollar bara staged files. För att köra på allt:
 ```bash
-uv add --dev ruff
-```
-*Also add pre-commit to your pyproject.toml and the following*
-```
-[dependency-groups]
-dev = ["ruff>=0.17.6", "pre-commit"]
-
-[tool.ruff]
-line-length = 100
-target-version = "py313"
-
-[tool.ruff.lint]
-select = [
-    "E",  # pycodestyle errors, E501 line too long, E711 comparison to None
-    "F",  # pyflakes, F401 - imported but unused, F841 - local variable assigned but not used
-    "I",  # import sorting
-    "B",  # bugbear - design problems
-    "UP", # pyupgrade - modernize code
-]
+uv run ruff check . --fix
+uv run ruff format .
+uv run pre-commit run --all-files
 ```
 
-.pre-commit-config.yaml
-```
-repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6 # use the version you have in uv.lock
-    hooks:
-      - id: ruff-check # linting
-        args: [--fix, --exit-non-zero-on-fix]
-      - id: ruff-format # formatting (optional, remove if you don't use ruff format)
-```
+### CI workflow (`.github/workflows/ci.yaml`)
 
+- Triggas vid **pull request mot `main`**
+- Tre jobb som körs i kedja (DAG): `lint` → `evals-test` → `docker-test`
+- Varje jobb körs på en egen runner (`ubuntu-latest`, en ny virtuell maskin). Publika repon får gratis Actions-minuter.
+- Gemensamma steg i varje jobb:
+  - `actions/checkout` – hämtar koden
+  - `astral-sh/setup-uv` med Python 3.13
+  - `uv sync --all-packages`
+
+**1. lint**
 ```bash
-uv run pre-commit install
 uv run ruff check .
-uv run ruff check - --fix
+uv run ruff format --check .
 ```
 
-setup .github/workflow/ci.yaml
-setup .github/workflow/cd.yaml
+**2. evals-test** (`needs: lint`)
+- Secrets läggs som miljövariabler: `NVIDIA_API`, `COHERE_API_KEY`, `LOGFIRE_TOKEN` (`${{ secrets.NAMN }}`)
+- Starta backend i bakgrunden, eftersom varje step har ett eget shell:
+  ```bash
+  nohup uv run uvicorn api:app --host 0.0.0.0 > uvicorn.log 2>&1 &
+  ```
+  - `nohup` håller processen vid liv efter att steget är klart
+  - `2>&1` skickar även fel till loggen
+  - `&` kör processen i bakgrunden
+- Vänta på backend med `curl` (15 försök, 4 s mellan varje)
+- Visa loggen med `if: always()` → `cat uvicorn.log`
+- Kör evals:
+  ```bash
+  cd tests && uv run evals.py
+  ```
 
-Go to github - repo - settings - secrets and variables - action - new repository secret:
-add your secrets (NVIDIA_API, COHERE_API_KEY, LOGFIRE_TOKEN)
+**3. docker-test** (`needs: evals-test`) – smoke test
+- Skapa `.env` från secrets
+- `docker compose up --build backend` → kolla att backend lever
+- Starta frontend → kolla att frontend lever
+- Vid fel: visa `docker compose logs`
+- Alltid (`if: always()`): `docker compose down -v` för att städa upp
+
+### Eval-script (`tests/evals.py`)
+Använder Pydantic Evals med ett dataset av cases, en deterministisk evaluator (ordgräns), LLM-judges, max duration (30 s) och max model requests (3).
+
+För att CI ska faila måste scriptet avsluta med felkod:
+```python
+if report_has_failures or pass_rate < THRESHOLD:
+    sys.exit(1)
+```
+Kontrollera lokalt med `echo $?` (0 = ok, 1 = failade).
+
+> Använd pytest tillsammans med evals om appen har fler vanliga tester.
+
+### Skydda `main` (Ruleset)
+GitHub → repo → **Settings → Rules → Rulesets → New branch ruleset**
+
+- Namn: `protect-main`, **Enforcement: Active**
+- **Target:** *Include default branch* (annars skyddas ingenting)
+- Restrict deletions
+- Require pull request before merging (0 approvals om du jobbar själv)
+- Block force pushes
+- Require status checks to pass (+ *require branches to be up to date*)
+  - Lägg till `lint`, `evals-test`, `docker-test`
+  - Namnen måste vara **exakt samma som jobbnamnen** i `ci.yaml`
+  - Välj *GitHub Actions* som källa. Den dyker upp först efter att CI har körts minst en gång.
+
+### Arbetsflöde
+```bash
+git checkout -b ragbit_ci
+git add . && git commit -m "..."
+git push origin ragbit_ci
+```
+1. Skapa PR → CI startar automatiskt
+2. Failar ett jobb är merge-knappen blockerad, så fixa och pusha till samma branch (CI körs om)
+3. Alla checks gröna → merge
+
+> Om evals failar: ändra prompt, design eller modell. Gör inte testerna enklare, för poängen är att förbättra systemet.
+
+*Nästa steg: CD – deploy till Azure Container Registry (ACR), uppdatera backend container app och frontend web app.*
