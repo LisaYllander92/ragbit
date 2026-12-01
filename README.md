@@ -194,7 +194,7 @@ repos:
     hooks:
       - id: ruff-check # linting
         args: [--fix, --exit-non-zero-on-fix]
-      - id: ruff-check # formatting (optional, remove if you don't use ruff format)
+      - id: ruff-format # formatting (optional, remove if you don't use ruff format)
 ```
 
 ```bash
