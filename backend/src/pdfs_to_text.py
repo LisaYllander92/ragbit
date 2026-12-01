@@ -1,5 +1,6 @@
-from pypdf import PdfReader                # Bibliotek för att läsa PDF-filer
-from backend.constants import DATA_PATH    # Sökväg (Path-objekt) till mappen med datafiler
+from backend.constants import DATA_PATH  # Sökväg (Path-objekt) till mappen med datafiler
+from pypdf import PdfReader  # Bibliotek för att läsa PDF-filer
+
 
 def extract_text_from_pdf(path) -> str:
     all_text = ""                          # Samlar all text från PDF:en
@@ -17,7 +18,8 @@ def export_txt(text, path):
 
 
 if __name__ == "__main__":                 # Körs bara när filen startas direkt
-    for pdf_path in DATA_PATH.glob("*pdf"):            # Hittar alla filer som slutar på "pdf" i DATA_PATH
+    for pdf_path in DATA_PATH.glob("*pdf"):            # Hittar alla filer som slutar på "pdf" 
+                                                       # i DATA_PATH
         pdf_text = extract_text_from_pdf(pdf_path)     # Extraherar texten ur PDF:en
 
         filename = pdf_path.stem + ".txt"              # Filnamn utan ändelse + ".txt"

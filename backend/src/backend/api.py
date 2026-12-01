@@ -1,7 +1,8 @@
-from fastapi import FastAPI
-from backend.rag import rag_agent
-from backend.data_models import Prompt
 import logfire
+from fastapi import FastAPI
+
+from backend.data_models import Prompt
+from backend.rag import rag_agent
 
 app = FastAPI()
 

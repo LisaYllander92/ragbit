@@ -159,3 +159,47 @@ docker compose down --rmi all   # stop everything and remove the images too
 docker system prune          # remove stopped containers, unused networks, dangling images
 docker system prune -a       # same, but also all unused images (use with care!)
 ```
+
+
+# CI/CD  
+### Setup 
+*Install ruff to your dev packages - go to the root of your repo and run*
+```bash
+uv add --dev ruff
+```
+*Also add pre-commit to your pyproject.toml and the following*
+```
+[dependency-groups]
+dev = ["ruff>=0.17.6", "pre-commit"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = [
+    "E",  # pycodestyle errors, E501 line too long, E711 comparison to None
+    "F",  # pyflakes, F401 - imported but unused, F841 - local variable assigned but not used
+    "I",  # import sorting
+    "B",  # bugbear - design problems
+    "UP", # pyupgrade - modernize code
+]
+```
+
+.pre-commit-config.yaml
+```
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6 # use the version you have in uv.lock
+    hooks:
+      - id: ruff-check # linting
+        args: [--fix, --exit-non-zero-on-fix]
+      - id: ruff-check # formatting (optional, remove if you don't use ruff format)
+```
+
+```bash
+uv run pre-commit install
+uv run ruff check .
+uv run ruff check - --fix
+```
+

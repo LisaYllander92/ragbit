@@ -1,7 +1,8 @@
-import streamlit as st
-import requests
-from pathlib import Path
 import os
+from pathlib import Path
+
+import requests
+import streamlit as st
 
 BASE_URL= os.getenv("API_URL", default="http://localhost:8000")
 ASSETS_PATH = Path(__file__).absolute().parents[1] / "assets"
