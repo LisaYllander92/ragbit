@@ -202,6 +202,7 @@ uv run ruff format --check .
 - Kör evals:
   ```bash
   cd tests && uv run evals.py
+  echo $?
   ```
 
 **3. docker-test** (`needs: evals-test`) – smoke test

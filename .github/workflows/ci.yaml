@@ -31,6 +31,7 @@ jobs:
             NVIDIA_API: ${{ secrets.NVIDIA_API }}
             COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
             LOGFIRE_TOKEN: ${{ secrets.LOGFIRE_TOKEN }}
+            LOGFIRE_API_KEY: ${{ secrets.LOGFIRE_API_KEY }}
         steps:
             - uses: actions/checkout@v7 # checkouts code in the runner
 
@@ -46,8 +47,7 @@ jobs:
               # output redirect stdout tolog and stderr to stdout -> goes into log
               run: nohup uv run uvicorn api:app --host 0.0.0.0 --port 8000 > ../../../uvicorn.log 2>&1 &
 
-            - name:
-                  Check backend
+            - name: Check backend
                   # wait 4 sec between each retry
               run: curl --fail --retry 15 --retry-delay 4 --retry-all-errors http://localhost:8000/docs
 
@@ -70,15 +70,16 @@ jobs:
                   echo "NVIDIA_API=${{ secrets.NVIDIA_API }}" >> .env
                   echo "COHERE_API_KEY=${{ secrets.COHERE_API_KEY }}" >> .env
                   echo "LOGFIRE_TOKEN=${{ secrets.LOGFIRE_TOKEN }}" >> .env
+                  echo "LOGFIRE_API_KEY=${{ secrets.LOGFIRE_API_KEY }}" >> .env
 
             - name: Start backend
-              run: docker compose up -d --build backend
+              run: docker compose up -d --build backend_ragbit
 
             - name: Check backend responds
               run: curl --fail --retry 15 --retry-delay 4 --retry-all-errors http://localhost:8000/docs
 
             - name: Start frontend
-              run: docker compose up -d --build frontend
+              run: docker compose up -d --build frontend_ragbit
 
             - name: Check frontend responds
               run: curl --fail --retry 15 --retry-delay 4 --retry-all-errors http://localhost:8501/
