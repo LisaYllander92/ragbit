@@ -205,3 +205,6 @@ uv run ruff check - --fix
 
 setup .github/workflow/ci.yaml
 setup .github/workflow/cd.yaml
+
+Go to github - repo - settings - secrets and variables - action - new repository secret:
+add your secrets (NVIDIA_API, COHERE_API_KEY, LOGFIRE_TOKEN)
