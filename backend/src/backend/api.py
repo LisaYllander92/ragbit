@@ -10,6 +10,7 @@ logfire.configure()
 logfire.instrument_pydantic_ai()
 logfire.instrument_fastapi(app)
 
+
 @app.post("/rag/query")
 async def query_documentation(query: Prompt):
     result = await rag_agent.run(query.prompt)
