@@ -203,3 +203,5 @@ uv run ruff check .
 uv run ruff check - --fix
 ```
 
+setup .github/workflow/ci.yaml
+setup .github/workflow/cd.yaml
