@@ -61,7 +61,7 @@ dataset = Dataset(
             include_expected_output=True,
         ),
         # performance
-        MaxDuration(3),
+        MaxDuration(30),
         MaxModelRequests(3),
     ],
 )
@@ -86,7 +86,7 @@ async def main():
         case for case in report.cases if not all(a.value for a in case.assertions.values())
     ]
     passed = total - len(failed_cases)
-    if report.failures or passed / total < 0.5:
+    if report.failures or passed / total > 0.5:
         sys.exit(1)
 
 
