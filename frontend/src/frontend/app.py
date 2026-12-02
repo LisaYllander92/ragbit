@@ -10,7 +10,7 @@ ASSETS_PATH = Path(__file__).absolute().parents[1] / "assets"
 
 def layout():
 
-    st.markdown("# RAGbit")
+    st.markdown("# SUPAH COOL RAGbit")
     st.markdown("Ask a question about different dwarf rabbits")
     text_input = st.text_input(label="Ask a questions")
 
