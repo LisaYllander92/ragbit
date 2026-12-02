@@ -371,3 +371,19 @@ git push origin ragbit_ci
 [**Mer om CI och GitHub Actions ->**](more_on_ci.md)
 
 # CD - Continuous Deployment
+
+lägg til kod i cd.yaml (från kursrepo) [se fil](workflows/cd.yaml)
+
+skapa infra mapp och lägg till filer (från repo) med acr, api, input-variables, outputs,providers, rendom och resource-group.tf
+
+terraform init
+
+terraform apply -auto-approve # skapa resurser
+
+uppdatera docker-compose med acrdemorddu7w.azurecr.io/frontend och backend i image och ändra v1 till latest
+
+I azure - resource group - container registry - access key:
+- kopiera dessa secrets till github secrets:
+ login-server: ${{ secrets.REGISTRY_URL }}
+username: ${{ secrets.REGISTRY_USERNAME }}
+password: ${{ secrets.REGISTRY_PASSWORD }}
