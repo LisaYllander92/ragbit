@@ -370,20 +370,189 @@ git push origin ragbit_ci
 
 [**Mer om CI och GitHub Actions ->**](more_on_ci.md)
 
-# CD - Continuous Deployment
 
-lägg til kod i cd.yaml (från kursrepo) [se fil](workflows/cd.yaml)
+# CD - Continuous Deployment (till Azure)
 
-skapa infra mapp och lägg till filer (från repo) med acr, api, input-variables, outputs,providers, rendom och resource-group.tf
+## 1. Översikt och mål
 
-terraform init
+- Föregående videor: byggt RAG-appen (backend i FastAPI + Pydantic AI, Pydantic Evals, Logfire, LanceDB, dockeriserad) samt CI-delen (linting, eval-tester och Docker smoke test i GitHub Actions).
+- Nu: **continuous deployment** till Azure.
+- Azure-resurser som används:
+  - **ACR** (Azure Container Registry) – lagrar Docker-images
+  - **ACA** (Azure Container App) – backend
+  - **Azure Web App** (App Service) – frontend
+- Infrastrukturen skapas med **Terraform** (infrastructure as code) så att den går att återanvända.
 
-terraform apply -auto-approve # skapa resurser
+## 2. Verktyg och "installationer" som används
 
-uppdatera docker-compose med acrdemorddu7w.azurecr.io/frontend och backend i image och ändra v1 till latest
+Videon går inte igenom själva installationen av verktygen utan förutsätter att de redan finns:
 
-I azure - resource group - container registry - access key:
-- kopiera dessa secrets till github secrets:
- login-server: ${{ secrets.REGISTRY_URL }}
-username: ${{ secrets.REGISTRY_USERNAME }}
-password: ${{ secrets.REGISTRY_PASSWORD }}
+| Verktyg | Används till |
+|---|---|
+| Git / GitHub | Versionshantering, pull requests, GitHub Actions |
+| VS Code | Kodredigering |
+| Terraform | Skapa Azure-infrastruktur |
+| Docker / Docker Compose | Bygga och tagga images |
+| Make | Genväg för infrastrukturkommandon (`make`-mål för infra) |
+| Azure-konto (portalen) | Resurser, ACR-inloggningsuppgifter, konfiguration |
+| Logfire | Loggning och övervakning |
+
+Terraform-provider som används: **AzureRM** (samt `random` för unika namn).
+
+## 3. Förberedelser i Git
+
+1. Uppdatera `main` med `git pull`.
+2. Skapa en ny gren för CD-arbetet: `git checkout -b ragbit-cd`.
+3. Kontrollera grenarna med `git branch` (finns `ragbit-ci` och `ragbit-cd`).
+
+## 4. Terraform – sätta upp infrastrukturen
+
+1. Skapa en `infra`-mapp (via `make` för infrastruktur) och klistra in Terraform-koden (finns i GitHub-repots beskrivning).
+2. Koden innehåller:
+   - **Input-variabler:** resource group-namn (`RG-ragbit`), location (**Sweden Central**), projektnamn (`ragbit`), image-tagg (ACR demo).
+   - **Container registry** (ACR) med en slumpad sträng i namnet för att göra det unikt.
+   - **Providers:** AzureRM.
+   - **API (backend):** Container App Environment + Container App med en startmall (template).
+   - **Outputs:** variabelnamn som kan användas senare (behövs egentligen inte).
+   - **Frontend:** App Service Plan + Web App.
+3. Notering om region: Web App lades i **Norway East** eftersom Sweden Central var överbelastad vid förberedelserna. Regionen får skilja sig från Container Appen, men **Web App och App Service Plan måste ligga i samma region**.
+4. Kör kommandona:
+   ```bash
+   cd infra
+   terraform init
+   terraform apply -auto-approve
+   ```
+5. Standard-`.gitignore` för Terraform används så att inga hemligheter hamnar i repot.
+
+## 5. Kontrollera resultatet i Azure-portalen
+
+I resursgruppen `RG-ragbit` skapades:
+
+- ACR (Container Registry)
+- ACA (Container App) och Container App Environment (CAE)
+- App Service Plan (ASP) och Web App
+
+I ACR:
+
+- **Repositories:** tomma än så länge.
+- **Access keys:** *Admin user* är aktiverat – här finns **registry name, login server och username/password**, som används i GitHub Actions.
+
+## 6. GitHub Secrets för ACR
+
+I GitHub-repot: **Settings → Secrets and variables → Actions → New repository secret**. Skapa tre secrets:
+
+| Secret | Värde |
+|---|---|
+| `REGISTRY_URL` | Login server från ACR |
+| `REGISTRY_USERNAME` | Username från ACR |
+| `REGISTRY_PASSWORD` | Password från ACR |
+
+(Anmärkning i videon: URL och username hade kunnat vara *variables* i stället för secrets.)
+
+## 7. CD-workflow (`.github/workflows/cd.yaml`)
+
+Workflowen triggas vid **push till `main`**, dvs. när en pull request har klarat CI och mergats.
+
+- **Permissions:** `contents: read` och `id-token: write` (OIDC – förklaras i nästa video).
+- **Job:** `push-azure-acr`, körs på `ubuntu-latest`.
+- **Steg:**
+  1. **Checkout** av koden (`actions/checkout`).
+  2. **Bygg images:** `docker compose build` för backend och frontend.
+  3. **Logga in på ACR** med secrets (`REGISTRY_URL`, `REGISTRY_USERNAME`, `REGISTRY_PASSWORD`).
+  4. **Tagga och pusha images:**
+     - Backend taggas med både `latest` och `github.sha` (commit-hash) → unik version + senaste.
+     - Frontend taggas endast med `latest` (uppdateras via webhook).
+
+## 8. Fixa Docker Compose
+
+- Lägg till `platform: linux/amd64` för både backend och frontend (utvecklaren kör Mac med ARM-chip; gör även att manuell push till ACR fungerar).
+- Sätt **image-namnet** till `<login server>/backend:latest` och `<login server>/frontend:latest` så att det matchar ACR.
+
+## 9. Commit, push och pull request
+
+1. `git add .`
+2. `git commit -m "infra and cd"`
+3. `git push origin ragbit-cd`
+4. Skapa pull request mot `main` på GitHub → CI körs automatiskt.
+
+## 10. Felsökning av CI
+
+- **CI-evals misslyckades** på grund av fel jämförelseoperator i eval-logiken: `>` skulle vara `<` (om pass rate är lägre än 0,5 ska testet faila).
+- Fix: rätta logiken, `git add .`, `git commit -m "fix eval wrong logic"`, `git push origin ragbit-cd`.
+- För att köra snabbare i demot kommenterades **Docker-testet bort**, och motsvarande **required status check** (docker test) togs bort i repots rule set (kräver MFA). *Detta är en genväg för demon och rekommenderas inte i riktiga projekt.*
+- När alla checks passerade: **Merge pull request → Confirm merge**.
+
+## 11. CD körs vid merge till main
+
+- Merge till `main` triggar CD-workflowen: bygg images → logga in på ACR → tagga och pusha.
+- Logfire visar även eval-körningarna från CI.
+
+## 12. Verifiera images i ACR
+
+Under **Repositories** finns nu:
+
+- `backend` med två taggar: `latest` och specifik SHA
+- `frontend` med taggen `latest`
+
+## 13. Konfigurera backend (Azure Container App)
+
+1. Öppna Container App (`ragbit-api`) → **Containers**.
+2. Välj **Azure Container Registry**, rätt registry, image **backend**, tagg **latest**.
+3. Justera resurser (CPU/minne, t.ex. 2 och 4 – "lite kraftfullare").
+4. Lägg till **miljövariabler** (manuell inmatning som källa):
+   - Logfire-token
+   - Nvidia API-nyckel
+   - Cohere API-nyckel
+5. Spara som **ny revision**.
+
+## 14. Konfigurera frontend (Azure Web App)
+
+1. Öppna Web App → **Environment variables**:
+   - `WEBSITES_PORT` = `8501`
+   - `API_URL` = backendens URL (`https://ragbit-api…azurecontainerapps.io`, kopierad från Container Appen)
+2. Klicka **Apply**.
+3. Öppna **Deployment Center**:
+   - Källa: **Container registry** → Azure Container Registry
+   - Registry, **admin credentials**, image `frontend`, tagg `latest`
+   - **Continuous deployment: På**
+4. Spara.
+
+## 15. Testa deploymenten
+
+- Frontend-domänen kan ta några minuter första gången (långsam första start); starta om vid behov.
+- **Backend:** rotsidan ger "Not found" (förväntat), men `/docs` visar FastAPI Swagger UI. Test: skicka en fråga (t.ex. "Why are some rabbits short?") via POST och få svar.
+- **Logfire:** visar FastAPI-requests och indata från testet.
+- **Frontend:** sidan laddas och en fråga kan skickas med lyckat svar.
+
+## 16. Aktivera webhook för automatisk frontend-uppdatering
+
+1. I Web App → Deployment Center: **stäng av** continuous deployment, spara, **slå på** igen och spara.
+2. I ACR → **Webhooks**: en ny webhook (`ragbit web app`) har skapats automatiskt.
+3. Webhooken gör att Web App uppdaterar sig själv när frontend-imagen i ACR ändras.
+
+## 17. Demo: automatisk frontend-uppdatering
+
+1. Ändra titeln i frontend-koden till "cool rag bit".
+2. `git add .` → `git commit -m "updated a cool title in web app"` → `git push origin ragbit-cd`.
+3. Skapa ny pull request (`ragbit-cd` → `main`) → CI körs → merge.
+4. CD körs och pushar ny `latest`-image till ACR.
+5. Webhooken triggar Web App att uppdatera sig – ny titel ("Super cool rag bit") syns på sidan. ✅
+
+## 18. Avslutning och nästa steg
+
+- **Fungerar nu:** CD till ACR och automatisk deployment av **frontend** via webhook.
+- **Saknas:** automatisk deployment av **backend** (Container App) – hanteras i nästa video.
+- **Nästa video:** *Managed Azure Identity and Container App* – innehåller bl.a. **OIDC** och kontinuerlig deployment av backend.
+
+---
+
+## Snabb överblick – flödet
+
+```
+Lokal kod → git push → Pull request → CI (lint + evals [+ docker test])
+        → Merge till main → CD-workflow:
+              bygg images → logga in på ACR → tagga & pusha
+        → ACR
+              ├─ frontend:latest ──(webhook)──► Azure Web App uppdateras automatiskt
+              └─ backend:latest / :sha ──► Container App (manuell uppdatering tills vidare)
+```
