@@ -371,3 +371,11 @@ git push origin ragbit_ci
 [**Mer om CI och GitHub Actions ->**](more_on_ci.md)
 
 # CD - Continuous Deployment
+
+lägg til kod i cd.yaml (från kursrepo) [se fil](workflows/cd.yaml)
+
+skapa infra mapp och lägg till filer (från repo) med acr, api, input-variables, outputs,providers, rendom och resource-group.tf
+
+terraform init
+
+terraform apply -auto-approve # skapa resurser
