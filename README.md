@@ -379,3 +379,5 @@ skapa infra mapp och lägg till filer (från repo) med acr, api, input-variables
 terraform init
 
 terraform apply -auto-approve # skapa resurser
+
+uppdatera docker-compose med acrdemorddu7w.azurecr.io/frontend och backend i image och ändra v1 till latest

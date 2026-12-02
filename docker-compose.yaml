@@ -9,7 +9,7 @@ services:
     # injects variables from .env into the container that we spin up
     env_file:
       - .env  # .env in container - not in image
-    image: backend_ragbit:v1
+    image: acrdemorddu7w.azurecr.io/backend_ragbit:latest
  
   frontend_ragbit:
     container_name: frontend_ragbit
@@ -22,4 +22,4 @@ services:
       - backend_ragbit
     environment:
       - API_URL=http://backend_ragbit:8000 
-    image: frontend_ragbit:v1
+    image: acrdemorddu7w.azurecr.io/frontend_ragbit:latest
