@@ -160,7 +160,124 @@ docker system prune          # remove stopped containers, unused networks, dangl
 docker system prune -a       # same, but also all unused images (use with care!)
 ```
 
-# CI 
+# CI - Continuous Integration
+## Vad är Continuous Integration (CI)?
+
+**CI** är en arbetsmetod där kodändringar automatiskt byggs och testas varje gång de skickas in till repot, så att fel upptäcks tidigt innan koden når `main`.
+
+### Grundidé
+- Utvecklare jobbar i egna branches och öppnar en **pull request** (PR) mot `main`
+- Varje PR triggar automatiskt en **pipeline** (t.ex. via GitHub Actions)
+- Pipelinen körs på en ren virtuell maskin (runner), så den visar vad som faktiskt finns i repot
+- Går något fel **blockeras merge** tills det är åtgärdat
+
+### Vår CI-pipeline
+| Jobb | Syfte |
+|------|-------|
+| `lint` | Statisk kodkontroll och formatering med Ruff |
+| `evals-tests` | LLM-evals som kontrollerar att RAG-agenten svarar korrekt |
+| `docker-test` | Smoke test: bygger containrarna och kontrollerar att backend och frontend startar |
+
+Jobben körs i ordning (`lint` → `evals-tests` → `docker-test`), och ett fel stoppar kedjan.
+
+### Fördelar
+- Fel hittas tidigt, när de är billiga att åtgärda
+- Konsekvent kodstil i hela teamet
+- Trygghet att merga: `main` är alltid i fungerande skick
+- Automatiserad kvalitetskontroll istället för manuella kontroller
+
+### Viktiga begrepp
+- **Workflow:** hela automatiseringen, definierad i en YAML-fil under `.github/workflows/`
+- **Job:** en grupp steg som körs på en egen runner
+- **Step:** en enskild åtgärd, t.ex. `uv run ruff check .`
+- **Secrets:** känsliga värden (API-nycklar) som lagras krypterat i GitHub
+- **Branch protection / ruleset:** kräver att checkarna passerar innan merge
+
+### Lärdomar
+- CI kör bara det som finns i git. Det som fungerar lokalt men är ignorerat av `.gitignore` saknas på runnern.
+- Jobbnamnen i workflowen måste matcha exakt med required checks i rulesetet.
+- Visa loggar efter att testerna körts (`if: always()`), så syns felen när något går snett.
+
+*Nästa steg: Continuous Deployment (CD) – automatisk deploy till Azure när koden mergas till `main`.*
+
+## Setup and test
+### Setup
+*Install ruff to your dev packages - go to the root of your repo and run*
+```bash
+uv add --dev ruff
+```
+*Also add pre-commit to your pyproject.toml and the following*
+```toml
+[dependency-groups]
+dev = ["ruff>=0.17.6", "pre-commit"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = [
+    "E",  # pycodestyle errors, E501 line too long, E711 comparison to None
+    "F",  # pyflakes, F401 - imported but unused, F841 - local variable assigned but not used
+    "I",  # import sorting
+    "B",  # bugbear - design problems
+    "UP", # pyupgrade - modernize code
+]
+```
+
+`.pre-commit-config.yaml`
+```yaml
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6 # use the version you have in uv.lock
+    hooks:
+      - id: ruff-check # linting
+        args: [--fix, --exit-non-zero-on-fix]
+      - id: ruff-format # formatting (optional, remove if you don't use ruff format)
+```
+
+Install the hook and run the checks:
+```bash
+uv run pre-commit install      # runs ruff automatically on each commit (staged files only)
+uv run ruff check .            # lint all files
+uv run ruff check . --fix      # auto-fix what can be fixed
+```
+
+Create the workflow file:
+```
+.github/workflows/ci.yaml
+```
+*(`cd.yaml` skapas först när CD-delen görs. En tom workflow-fil ger felet "No event triggers defined in `on`".)*
+
+### Secrets
+Go to GitHub → repo → **Settings → Secrets and variables → Actions → New repository secret** and add:
+
+| Secret | Används till |
+|--------|--------------|
+| `NVIDIA_API` | LLM-modellen |
+| `COHERE_API_KEY` | Embeddings |
+| `LOGFIRE_TOKEN` | Skicka traces till Logfire |
+| `LOGFIRE_API_KEY` | Läsa Logfire remote variables (prompts), annars kraschar backend vid start |
+
+> Secrets visas aldrig igen efter att de sparats. Namnen måste vara exakt desamma som i `ci.yaml` (`${{ secrets.NAMN }}`).
+
+### Docker (lokalt)
+Ge images och services unika namn om du har flera projekt, annars kan Docker återanvända fel image:
+```yaml
+services:
+  backend_ragbit:
+    image: backend_ragbit:v1
+  frontend_ragbit:
+    image: frontend_ragbit:v1
+    environment:
+      - API_URL=http://backend_ragbit:8000   # servicenamnet är värdnamnet i Docker-nätverket
+```
+```bash
+docker compose build --no-cache
+docker compose up -d
+```
+Kolla att rätt backend svarar: `http://localhost:8000/docs`
+
 ### LanceDB tip
 LanceDB-versionerna (`*.manifest`) får **inte** ligga i `.gitignore`, annars hittar containern inte tabellen. Committa knowledge base inklusive manifest-filerna.
 
@@ -250,3 +367,7 @@ git push origin ragbit_ci
 > Om evals failar: ändra prompt, design eller modell. Gör inte testerna enklare, för poängen är att förbättra systemet.
 
 *Nästa steg: CD – deploy till Azure Container Registry (ACR), uppdatera backend container app och frontend web app.*
+
+[**Mer om CI och GitHub Actions ->**](more_on_ci.md)
+
+# CD - Continuous Deployment
