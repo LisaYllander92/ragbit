@@ -1,70 +1,88 @@
+# Namn som visas under Actions-fliken i GitHub
 name: CI Workflow
 
+# Trigger: körs när en pull request öppnas eller uppdateras mot main
 on:
     pull_request:
         branches:
             - main
 
 jobs:
+    # ---------- Jobb 1: kodkvalitet ----------
     lint:
-        runs-on: ubuntu-latest
+        runs-on: ubuntu-latest # ny virtuell maskin för varje jobb
         steps:
+            # Hämtar koden från repot till runnern
             - uses: actions/checkout@v7
 
+            # Installerar uv och Python 3.13
             - name: Install uv
               uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
               with:
                   python-version: "3.13"
 
+            # Installerar alla paket i projektet (inkl. dev-paket som ruff)
             - run: uv sync --all-packages
 
+            # Kollar efter fel och dålig stil (regler i pyproject.toml)
             - name: Ruff lint
               run: uv run ruff check .
 
+            # Kollar att koden är formaterad (ändrar inget, failar bara)
             - name: Ruff format check
               run: uv run ruff format --check .
 
+    # ---------- Jobb 2: LLM-evals mot körande backend ----------
     evals-tests:
         runs-on: ubuntu-latest
-        needs: lint
+        needs: lint # körs bara om lint gick igenom
+        # Secrets blir miljövariabler som backend och evals läser
         env:
             NVIDIA_API: ${{ secrets.NVIDIA_API }}
             COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
             LOGFIRE_TOKEN: ${{ secrets.LOGFIRE_TOKEN }}
             LOGFIRE_API_KEY: ${{ secrets.LOGFIRE_API_KEY }}
         steps:
-            - uses: actions/checkout@v7 # checkouts code in the runner
+            - uses: actions/checkout@v7 # hämtar koden till runnern
 
+            # Varje jobb har en egen maskin, så uv och paket måste installeras igen
             - name: Install uv and create virtual environments
               uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
               with:
                   python-version: "3.13"
             - run: uv sync --all-packages
 
+            # Startar FastAPI-backend i bakgrunden
             - name: Start backend
-              working-directory: backend/src/backend
-              # in CI each step in its own shell ->  no hangup -> process keeps running
-              # output redirect stdout tolog and stderr to stdout -> goes into log
+              working-directory: backend/src/backend # som att köra cd till mappen
+              # varje step har eget shell -> nohup håller processen vid liv efteråt
+              # > loggar stdout till fil, 2>&1 skickar även fel dit, & = bakgrund
               run: nohup uv run uvicorn api:app --host 0.0.0.0 --port 8000 > ../../../uvicorn.log 2>&1 &
 
+            # Väntar tills backend svarar (15 försök, 4 s emellan)
             - name: Check backend
-                  # wait 4 sec between each retry
+              # --fail ger felkod vid HTTP-fel, --retry försöker igen
               run: curl --fail --retry 15 --retry-delay 4 --retry-all-errors http://localhost:8000/docs
 
-            - name: Show backend logs
-              if: always()
-              run: cat uvicorn.log
-
+            # Kör evals mot backend. Scriptet avslutar med exit 1 om något failar
             - name: Run evals tests
               working-directory: tests
               run: uv run evals.py
 
+            # ändrat: flyttad hit så att loggen innehåller felen från evals
+            # if: always() = körs även om evals failade
+            - name: Show backend logs
+              if: always()
+              run: cat uvicorn.log
+
+    # ---------- Jobb 3: smoke test av Docker-containrarna ----------
     docker-test:
         runs-on: ubuntu-latest
-        needs: evals-tests
+        needs: evals-tests # körs bara om evals gick igenom
         steps:
             - uses: actions/checkout@v7
 
+            # Skapar .env som docker compose läser (finns inte i repot)
             - name: Create .env from secrets
               run: |
                   echo "NVIDIA_API=${{ secrets.NVIDIA_API }}" >> .env
@@ -72,24 +90,30 @@ jobs:
                   echo "LOGFIRE_TOKEN=${{ secrets.LOGFIRE_TOKEN }}" >> .env
                   echo "LOGFIRE_API_KEY=${{ secrets.LOGFIRE_API_KEY }}" >> .env
 
+            # Bygger och startar backend-containern (service-namn från docker-compose.yaml)
             - name: Start backend
               run: docker compose up -d --build backend_ragbit
 
+            # Kontrollerar att backend svarar
             - name: Check backend responds
               run: curl --fail --retry 15 --retry-delay 4 --retry-all-errors http://localhost:8000/docs
 
+            # Bygger och startar frontend-containern (Streamlit)
             - name: Start frontend
               run: docker compose up -d --build frontend_ragbit
 
+            # Kontrollerar att frontend svarar
             - name: Check frontend responds
               run: curl --fail --retry 15 --retry-delay 4 --retry-all-errors http://localhost:8501/
 
+            # Vid fel: visa containerstatus och de senaste 200 loggraderna
             - name: Show logs on failure
               if: failure()
               run: |
                   docker compose ps -a
                   docker compose logs --tail=200
 
+            # Städar alltid upp: stoppar containrar och tar bort volymer
             - name: Tear down
               if: always()
               run: docker compose down -v
