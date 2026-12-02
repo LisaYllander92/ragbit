@@ -33,47 +33,47 @@ jobs:
               run: uv run ruff format --check .
 
     # ---------- Jobb 2: LLM-evals mot körande backend ----------
-    # evals-tests:
-    #     runs-on: ubuntu-latest
-    #     needs: lint # körs bara om lint gick igenom
-    #     # Secrets blir miljövariabler som backend och evals läser
-    #     env:
-    #         NVIDIA_API: ${{ secrets.NVIDIA_API }}
-    #         COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
-    #         LOGFIRE_TOKEN: ${{ secrets.LOGFIRE_TOKEN }}
-    #         LOGFIRE_API_KEY: ${{ secrets.LOGFIRE_API_KEY }}
-    #     steps:
-    #         - uses: actions/checkout@v7 # hämtar koden till runnern
+    evals-tests:
+        runs-on: ubuntu-latest
+        needs: lint # körs bara om lint gick igenom
+        # Secrets blir miljövariabler som backend och evals läser
+        env:
+            NVIDIA_API: ${{ secrets.NVIDIA_API }}
+            COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
+            LOGFIRE_TOKEN: ${{ secrets.LOGFIRE_TOKEN }}
+            LOGFIRE_API_KEY: ${{ secrets.LOGFIRE_API_KEY }}
+        steps:
+            - uses: actions/checkout@v7 # hämtar koden till runnern
 
-    #         # Varje jobb har en egen maskin, så uv och paket måste installeras igen
-    #         - name: Install uv and create virtual environments
-    #           uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
-    #           with:
-    #               python-version: "3.13"
-    #         - run: uv sync --all-packages
+            # Varje jobb har en egen maskin, så uv och paket måste installeras igen
+            - name: Install uv and create virtual environments
+              uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+              with:
+                  python-version: "3.13"
+            - run: uv sync --all-packages
 
-    #         # Startar FastAPI-backend i bakgrunden
-    #         - name: Start backend
-    #           working-directory: backend/src/backend # som att köra cd till mappen
-    #           # varje step har eget shell -> nohup håller processen vid liv efteråt
-    #           # > loggar stdout till fil, 2>&1 skickar även fel dit, & = bakgrund
-    #           run: nohup uv run uvicorn api:app --host 0.0.0.0 --port 8000 > ../../../uvicorn.log 2>&1 &
+            # Startar FastAPI-backend i bakgrunden
+            - name: Start backend
+              working-directory: backend/src/backend # som att köra cd till mappen
+              # varje step har eget shell -> nohup håller processen vid liv efteråt
+              # > loggar stdout till fil, 2>&1 skickar även fel dit, & = bakgrund
+              run: nohup uv run uvicorn api:app --host 0.0.0.0 --port 8000 > ../../../uvicorn.log 2>&1 &
 
-    #         # Väntar tills backend svarar (15 försök, 4 s emellan)
-    #         - name: Check backend
-    #           # --fail ger felkod vid HTTP-fel, --retry försöker igen
-    #           run: curl --fail --retry 15 --retry-delay 4 --retry-all-errors http://localhost:8000/docs
+            # Väntar tills backend svarar (15 försök, 4 s emellan)
+            - name: Check backend
+              # --fail ger felkod vid HTTP-fel, --retry försöker igen
+              run: curl --fail --retry 15 --retry-delay 4 --retry-all-errors http://localhost:8000/docs
 
-    #         # Kör evals mot backend. Scriptet avslutar med exit 1 om något failar
-    #         - name: Run evals tests
-    #           working-directory: tests
-    #           run: uv run evals.py
+            # Kör evals mot backend. Scriptet avslutar med exit 1 om något failar
+            - name: Run evals tests
+              working-directory: tests
+              run: uv run evals.py
 
-    #         # ändrat: flyttad hit så att loggen innehåller felen från evals
-    #         # if: always() = körs även om evals failade
-    #         - name: Show backend logs
-    #           if: always()
-    #           run: cat uvicorn.log
+            # ändrat: flyttad hit så att loggen innehåller felen från evals
+            # if: always() = körs även om evals failade
+            - name: Show backend logs
+              if: always()
+              run: cat uvicorn.log
 
     # # ---------- Jobb 3: smoke test av Docker-containrarna ----------
     # docker-test:
