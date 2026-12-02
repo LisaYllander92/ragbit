@@ -37,17 +37,17 @@ jobs:
                   # FRONTEND
                   docker push ${{ secrets.REGISTRY_USERNAME }}.azurecr.io/frontend_ragbit:latest
 
-            # - name: Log in to Azure
-            #   uses: azure/login@v2
-            #   with:
-            #       client-id: ${{ secrets.AZURE_CLIENT_ID }}
-            #       tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-            #       subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+            - name: Log in to Azure
+              uses: azure/login@v2
+              with:
+                  client-id: ${{ secrets.AZURE_CLIENT_ID }}
+                  tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+                  subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-            # - name: Deploy backend_ragbit to Container App
-            #   uses: azure/container-apps-deploy-action@v1
-            #   with:
-            #       acrName: ${{ secrets.REGISTRY_USERNAME }}
-            #       containerAppName: ragbit-api
-            #       resourceGroup: rg-ragbit
-            #       imageToDeploy: ${{ secrets.REGISTRY_USERNAME }}.azurecr.io/backend_ragbit:${{ github.sha }}
+            - name: Deploy backend_ragbit to Container App
+              uses: azure/container-apps-deploy-action@v1
+              with:
+                  acrName: ${{ secrets.REGISTRY_USERNAME }}
+                  containerAppName: ragbit-api
+                  resourceGroup: rg-ragbit
+                  imageToDeploy: ${{ secrets.REGISTRY_USERNAME }}.azurecr.io/backend_ragbit:${{ github.sha }}
