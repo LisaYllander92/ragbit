@@ -381,3 +381,9 @@ terraform init
 terraform apply -auto-approve # skapa resurser
 
 uppdatera docker-compose med acrdemorddu7w.azurecr.io/frontend och backend i image och ändra v1 till latest
+
+I azure - resource group - container registry - access key:
+- kopiera dessa secrets till github secrets:
+ login-server: ${{ secrets.REGISTRY_URL }}
+username: ${{ secrets.REGISTRY_USERNAME }}
+password: ${{ secrets.REGISTRY_PASSWORD }}
